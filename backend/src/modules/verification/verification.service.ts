@@ -4,6 +4,7 @@ import { PrismaService } from "../../common/prisma/prisma.service";
 import { getPrivateStorage } from "../../common/lib/private-storage";
 import { normalizeGhanaCardNumber, isValidGhanaCardNumber } from "../../common/lib/verification";
 import { logger } from "../../common/lib/logger";
+import { sendVerificationSubmittedNotification } from "../../common/lib/email";
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -94,7 +95,7 @@ export class VerificationService {
 
     // Overwrite the single application row and move the vendor to PENDING
     // together — a mismatch would strand the vendor's status display.
-    await this.prisma.$transaction([
+    const [application, vendor] = await this.prisma.$transaction([
       this.prisma.verificationRequest.upsert({
         where: { vendorId },
         create: { vendorId, legalName, ghanaCardNumber: cardNumber, idPhotoKey: idKey, selfiePhotoKey: selfieKey },
@@ -110,10 +111,34 @@ export class VerificationService {
           submittedAt: new Date(),
         },
       }),
-      this.prisma.vendor.update({ where: { id: vendorId }, data: { verificationStatus: "PENDING" } }),
+      this.prisma.vendor.update({ where: { id: vendorId }, data: { verificationStatus: "PENDING" }, select: { name: true } }),
     ]);
 
+    // Fire-and-forget, like every other notification email — the
+    // application is already saved whether or not this send succeeds.
+    void this.notifySuperAdmins({
+      vendorName: vendor.name,
+      legalName,
+      applicationId: application.id,
+      isResubmission: existing !== null,
+    });
+
     return { ok: true, status: "PENDING" as const };
+  }
+
+  // Every SuperAdmin can review, so every SuperAdmin hears about it. Never
+  // throws — a failed lookup or send must not surface to the vendor.
+  private async notifySuperAdmins(params: { vendorName: string; legalName: string; applicationId: string; isResubmission: boolean }) {
+    try {
+      const admins = await this.prisma.superAdmin.findMany({ select: { email: true } });
+      if (admins.length === 0) {
+        logger.warn("verification submitted but no SuperAdmin rows exist to notify", { applicationId: params.applicationId });
+        return;
+      }
+      await sendVerificationSubmittedNotification({ ...params, to: admins.map((admin) => admin.email) });
+    } catch (err) {
+      logger.error("sendVerificationSubmittedNotification failed", { applicationId: params.applicationId, err });
+    }
   }
 
   // The vendor's own view of where their application stands.

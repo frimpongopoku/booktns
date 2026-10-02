@@ -550,6 +550,46 @@ export async function sendVerificationRejectedEmail(params: {
   });
 }
 
+// Tells the platform team a vendor is waiting on review. Deliberately carries
+// no ID details (no card number, no photos) — email is not where identity
+// documents travel; the reviewer opens the authenticated console for those.
+export async function sendVerificationSubmittedNotification(params: {
+  to: string[];
+  vendorName: string;
+  legalName: string;
+  applicationId: string;
+  isResubmission: boolean;
+}): Promise<void> {
+  const client = getResendClient();
+  if (!client) {
+    console.warn("RESEND_API_KEY not configured — skipping sendVerificationSubmittedNotification");
+    return;
+  }
+
+  const reviewUrl = `${APP_URL}/superadmin/verifications/${params.applicationId}`;
+  const heading = params.isResubmission ? "Verification resubmitted" : "New verification request";
+
+  await sendOrThrow(client, {
+    from: EMAIL_FROM,
+    to: params.to,
+    subject: `[Verification] ${params.vendorName} is waiting for review`,
+    html: platformShell(`
+      <h1 style="font-size: 20px; margin: 0 0 12px;">${heading}</h1>
+      <p style="font-size: 14px; color: #52525B; margin: 0 0 16px;">
+        ${params.legalName} submitted ID verification for <strong>${params.vendorName}</strong>.
+      </p>
+      <p style="margin: 0 0 20px;">
+        <a href="${reviewUrl}" style="display: inline-block; padding: 10px 20px; background: #C0283A; color: #fff; text-decoration: none; border-radius: 6px; font-size: 14px; font-weight: 500;">
+          Review application
+        </a>
+      </p>
+      <p style="font-size: 14px; color: #52525B; margin: 0;">
+        You'll need to sign in to the platform console to see the documents.
+      </p>
+    `),
+  });
+}
+
 // Sent once, right after onboarding creates the vendor — plain platform
 // shell like the verification/invite emails above, not the vendor-branded
 // emailShell: the recipient's relationship here is with Booktns, not with

@@ -7,7 +7,7 @@ import type { Order, OrderStatus } from "@/types";
 import Topbar from "@/components/dashboard/Topbar";
 import { orderStatusBadge } from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
-import { X, ChevronRight, Calendar, Hash, Copy, Download } from "lucide-react";
+import { X, ChevronRight, ChevronLeft, Calendar, Hash, Copy, Download, MessageCircle, Phone } from "lucide-react";
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
@@ -44,12 +44,24 @@ function OrderDrawer({ order, onClose, onStatusChange, updatingStatus }: OrderDr
       />
       {/* Panel */}
       <div
-        className={`w-full max-w-sm flex flex-col overflow-hidden ${isExiting ? "anim-slide-out-right" : "anim-slide-right"}`}
+        className={`w-full max-w-sm max-sm:max-w-none flex flex-col overflow-hidden ${isExiting ? "anim-slide-out-right" : "anim-slide-right"}`}
         style={{ background: "var(--bg)", borderLeft: "1px solid var(--bd)", boxShadow: "var(--shadow-lg)" }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid var(--bd)" }}>
-          <div>
+        <div
+          className="flex items-center justify-between px-5 py-4 max-lg:pl-2 max-lg:pt-[max(1rem,env(safe-area-inset-top))]"
+          style={{ borderBottom: "1px solid var(--bd)" }}
+        >
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Back to orders"
+            className="lg:hidden bk-press w-11 h-11 -my-1 rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ color: "var(--tx)" }}
+          >
+            <ChevronLeft size={22} />
+          </button>
+          <div className="max-lg:flex-1 max-lg:min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--tx3)" }}>
               Order
             </p>
@@ -61,7 +73,8 @@ function OrderDrawer({ order, onClose, onStatusChange, updatingStatus }: OrderDr
             {orderStatusBadge(order.status)}
             <button
               onClick={close}
-              className="p-1.5 rounded-full hover:bg-[var(--bg3)] transition-colors"
+              aria-label="Close"
+              className="max-lg:hidden p-1.5 rounded-full hover:bg-[var(--bg3)] transition-colors"
               style={{ color: "var(--tx3)" }}
             >
               <X size={16} />
@@ -93,6 +106,27 @@ function OrderDrawer({ order, onClose, onStatusChange, updatingStatus }: OrderDr
                     {order.customerPhone}
                   </p>
                 </div>
+              </div>
+              {/* Phone only: calling or messaging is one thumb-sized tap. */}
+              <div className="lg:hidden grid grid-cols-2 gap-2 mt-3">
+                <a
+                  href={`tel:${order.customerPhone}`}
+                  className="bk-press h-11 rounded-[14px] flex items-center justify-center gap-2 text-sm font-semibold"
+                  style={{ background: "var(--bg3)", color: "var(--tx)" }}
+                >
+                  <Phone size={16} />
+                  Call
+                </a>
+                <a
+                  href={`https://wa.me/${order.customerPhone.replace("+", "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bk-press h-11 rounded-[14px] flex items-center justify-center gap-2 text-sm font-semibold"
+                  style={{ background: "var(--green-bg)", color: "var(--green)" }}
+                >
+                  <MessageCircle size={16} />
+                  WhatsApp
+                </a>
               </div>
               <div className="flex items-center gap-4 mt-3 pt-3" style={{ borderTop: "1px solid var(--bds)" }}>
                 <div>
@@ -178,7 +212,7 @@ function OrderDrawer({ order, onClose, onStatusChange, updatingStatus }: OrderDr
                     key={s}
                     disabled={updatingStatus}
                     onClick={() => { if (s !== order.status) onStatusChange(order.id, s); }}
-                    className="px-3 py-1.5 text-xs font-medium rounded-[6px] transition-all disabled:opacity-50"
+                    className="px-3 py-1.5 text-xs font-medium rounded-[6px] transition-all disabled:opacity-50 max-lg:min-h-10 max-lg:px-4 max-lg:text-sm max-lg:rounded-full"
                     style={{
                       background: s === order.status ? "var(--ac)" : "var(--bg3)",
                       color: s === order.status ? "#fff" : "var(--tx2)",
@@ -198,7 +232,7 @@ function OrderDrawer({ order, onClose, onStatusChange, updatingStatus }: OrderDr
         {/* Footer actions */}
         <div
           className="flex-shrink-0 p-4 flex gap-2"
-          style={{ borderTop: "1px solid var(--bd)" }}
+          style={{ borderTop: "1px solid var(--bd)", paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))" }}
         >
           <Button
             variant="secondary"
@@ -237,6 +271,10 @@ export default function OrdersClient({ initialOrders }: OrdersClientProps) {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Phone only: the status chips over the card list, and which card's
+  // quick action is in flight.
+  const [mobileFilter, setMobileFilter] = useState<OrderStatus | "all">("all");
+  const [advancingId, setAdvancingId] = useState<string | null>(null);
 
   const updateStatus = async (id: string, status: OrderStatus) => {
     setUpdatingStatus(true);
@@ -262,8 +300,99 @@ export default function OrdersClient({ initialOrders }: OrdersClientProps) {
         </div>
       )}
 
+      {/* Phone only: status chips with counts, then one card per order. */}
+      <div className="lg:hidden">
+        <div className="bk-chips flex gap-2 overflow-x-auto -mx-4 px-4 sm:-mx-6 sm:px-6 mb-4" role="tablist" aria-label="Filter by status">
+          {(["all", ...ORDER_STATUSES] as const).map((value) => {
+            const on = mobileFilter === value;
+            const count = value === "all" ? orderList.length : orderList.filter((o) => o.status === value).length;
+            if (count === 0 && !on && value !== "all") return null;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setMobileFilter(value)}
+                className="bk-press flex-shrink-0 h-[38px] px-3.5 rounded-full text-sm font-semibold flex items-center gap-1.5"
+                style={
+                  on
+                    ? { background: "var(--tx)", color: "var(--bg)", border: "1px solid var(--tx)" }
+                    : { background: "var(--bg2)", color: "var(--tx)", border: "1px solid var(--bd)" }
+                }
+              >
+                {value === "all" ? "All" : STATUS_LABELS[value]}
+                <span className="text-xs opacity-75 tabular-nums">{count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {orderList.length === 0 ? (
+          <div className="py-14 px-6 text-center rounded-[20px]" style={{ background: "var(--bg2)", border: "1px solid var(--bds)" }}>
+            <p className="text-[15px] font-semibold" style={{ color: "var(--tx)" }}>No orders yet</p>
+            <p className="text-sm mt-1" style={{ color: "var(--tx3)" }}>
+              When a customer buys from your shop, it shows up here.
+            </p>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-2.5">
+            {orderList
+              .filter((o) => mobileFilter === "all" || o.status === mobileFilter)
+              .map((order) => (
+                <article
+                  key={order.id}
+                  className="rounded-[20px] p-3.5"
+                  style={{ background: "var(--bg2)", border: `1px solid ${order.status === "new" ? "var(--amber)" : "var(--bds)"}` }}
+                >
+                  <button type="button" onClick={() => setSelectedOrder(order)} className="w-full block text-left">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="font-semibold truncate" style={{ color: "var(--tx)" }}>{order.customerName}</span>
+                      <span className="font-bold flex-shrink-0 tabular-nums" style={{ color: "var(--tx)" }}>{formatPrice(order.totalPesewas)}</span>
+                    </span>
+                    <span className="block text-[13px] truncate mt-0.5" style={{ color: "var(--tx2)" }}>
+                      {order.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")}
+                    </span>
+                    <span className="flex items-center gap-2 mt-2.5">
+                      {orderStatusBadge(order.status)}
+                      <span className="text-xs font-mono truncate" style={{ color: "var(--tx3)" }}>{order.ref}</span>
+                      <span className="text-xs ml-auto flex-shrink-0" style={{ color: "var(--tx3)" }}>{formatDate(order.createdAt)}</span>
+                    </span>
+                  </button>
+                  {order.status === "new" && (
+                    <div className="grid grid-cols-2 gap-2 mt-3">
+                      <a
+                        href={`https://wa.me/${order.customerPhone.replace("+", "")}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bk-press h-11 rounded-[14px] flex items-center justify-center gap-1.5 text-sm font-semibold"
+                        style={{ border: "1px solid var(--bd)", color: "var(--tx)" }}
+                      >
+                        <MessageCircle size={16} style={{ color: "var(--green)" }} />
+                        WhatsApp
+                      </a>
+                      <Button
+                        className="h-11 !rounded-[14px] !text-sm !font-semibold"
+                        loading={advancingId === order.id}
+                        disabled={updatingStatus}
+                        onClick={async () => {
+                          setAdvancingId(order.id);
+                          await updateStatus(order.id, "processing");
+                          setAdvancingId(null);
+                        }}
+                      >
+                        Start processing
+                      </Button>
+                    </div>
+                  )}
+                </article>
+              ))}
+          </div>
+        )}
+      </div>
+
       <div
-        className="rounded-[var(--rl)] overflow-hidden"
+        className="max-lg:hidden rounded-[var(--rl)] overflow-hidden"
         style={{ border: "1px solid var(--bds)" }}
       >
         {/* Table header */}

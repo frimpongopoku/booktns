@@ -429,3 +429,109 @@ input, textarea, select, button {
   --red-bg:   rgba(248, 113, 113, 0.10);
   color-scheme: dark;
 }
+
+/* ─────────────────────────────────────────────────────────
+   MOBILE DASHBOARD
+   Everything here is either a class only the phone shell uses
+   (MobileNav's tab bar, sheets and rows) or scoped to .bk-dash
+   below lg — the desktop dashboard (sidebar, lg and up) never
+   matches any of it.
+   ───────────────────────────────────────────────────────── */
+@keyframes bk-slide-up {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+.anim-slide-up { animation: bk-slide-up 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes bk-slide-down {
+  from { transform: translateY(0); }
+  to   { transform: translateY(100%); }
+}
+.anim-sheet-out { animation: bk-slide-down 0.2s cubic-bezier(0.4, 0, 1, 1) both; }
+
+.bk-tabbar {
+  background: color-mix(in srgb, var(--bg2) 92%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px);
+  backdrop-filter: saturate(1.6) blur(16px);
+  border-top: 1px solid var(--bd);
+}
+.bk-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tx3);
+  transition: color 0.15s ease;
+}
+.bk-tab[data-active="true"] { color: var(--ac); font-weight: 600; }
+.bk-tab-icon { display: inline-flex; transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1); }
+.bk-tab:active .bk-tab-icon { transform: scale(0.88); }
+.bk-tab:focus-visible { outline-offset: -4px; border-radius: 12px; }
+
+.bk-fab {
+  background: var(--ac);
+  box-shadow: 0 0 0 4px var(--bg2), 0 8px 20px color-mix(in srgb, var(--ac) 38%, transparent);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.bk-fab:active { transform: scale(0.92); }
+.bk-fab-icon { transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.bk-fab[data-open="true"] .bk-fab-icon { transform: rotate(45deg); }
+
+/* A grouped list, iOS-settings style: rows sit in one rounded card,
+   divided by hairlines. */
+.bk-group {
+  background: var(--bg2);
+  border: 1px solid var(--bds);
+  border-radius: 18px;
+  overflow: hidden;
+}
+/* .fixed is excluded so a dialog a row opens (e.g. Give feedback) doesn't
+   pick up a hairline; .bk-nested lets a component that wraps its rows in
+   one element (the inline shop switcher) still get dividers. */
+.bk-group > :not(.fixed) + :not(.fixed),
+.bk-group > .bk-nested > * + * { border-top: 1px solid var(--bds); }
+.bk-row {
+  width: 100%;
+  transition: background-color 0.12s ease;
+}
+.bk-row:active { background-color: var(--bg3); }
+@media (hover: hover) and (pointer: fine) {
+  .bk-row:hover { background-color: var(--bg3); }
+}
+.bk-row:focus-visible { outline-offset: -2px; }
+
+.bk-press { transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.12s ease; }
+.bk-press:active { transform: scale(0.96); }
+
+/* Horizontal chip rows (status filters) — scroll without a scrollbar. */
+.bk-chips { scrollbar-width: none; }
+.bk-chips::-webkit-scrollbar { display: none; }
+
+.bk-tab, .bk-fab, .bk-row, .bk-press, .bk-chips button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (max-width: 1023.98px) {
+  .bk-dash {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bk-dash :is(button, a, [role="button"]) {
+    touch-action: manipulation;
+  }
+  /* iOS zooms the page into any focused field under 16px and never zooms
+     back out. Fixing the size is the cure; disabling zoom is not. */
+  .bk-dash :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    font-size: 16px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-slide-up, .anim-sheet-out { animation-duration: 0.001ms; }
+  .bk-tab-icon, .bk-fab, .bk-fab-icon, .bk-press { transition: none; }
+}

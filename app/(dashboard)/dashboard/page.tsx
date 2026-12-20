@@ -5,6 +5,8 @@ import { getSession } from "@/lib/auth";
 import { apiServer } from "@/lib/api-client.server";
 import { formatPrice } from "@/lib/data";
 import Topbar from "@/components/dashboard/Topbar";
+import MobileOverview from "@/components/dashboard/MobileOverview";
+import { SITE_URL } from "@/lib/site";
 import { bookingStatusBadge, orderStatusBadge } from "@/components/ui/Badge";
 import {
   CalendarCheck,
@@ -119,7 +121,43 @@ export default async function DashboardOverview() {
   ];
 
   return (
-    <div>
+    <>
+      <MobileOverview
+        vendorName={session.vendorName}
+        storefrontUrl={`${SITE_URL}/${vendorSlug}`}
+        dateLabel={now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
+        waiting={[
+          { count: pendingBookingCount, label: pendingBookingCount === 1 ? "booking request" : "booking requests", href: "/dashboard/bookings" },
+          ...(session.role !== "Service"
+            ? [{ count: pendingOrderCount, label: pendingOrderCount === 1 ? "order" : "orders", href: "/dashboard/orders" }]
+            : []),
+        ]}
+        todayCount={todaysBookings.length}
+        bookingNoun="appointment"
+        showingUpcoming={showingUpcomingFallback}
+        schedule={bookingsToShow.map((booking) => ({
+          id: booking.id,
+          time: formatTime(booking.startTime),
+          day: showingUpcomingFallback ? formatShortDate(booking.startTime) : null,
+          customerName: booking.customerName,
+          services: booking.services.join(" + "),
+          status: booking.status,
+          notStarted: new Date(booking.startTime).getTime() >= now.getTime(),
+        }))}
+        glance={[
+          { label: "Low stock", value: lowStockCount, hint: lowStockCount === 1 ? "product to restock" : "products to restock", href: "/dashboard/products", alert: lowStockCount > 0 },
+          { label: "Services", value: activeServiceCount, hint: "live on your shop", href: "/dashboard/services", alert: false },
+          { label: "Staff", value: activeStaffCount, hint: "active on your team", href: "/dashboard/staff", alert: false, ownerOnly: true },
+        ].map(({ ownerOnly, ...stat }) => ({
+          ...stat,
+          // A stat only links somewhere this role can actually open
+          // (catalogue pages are managers-only, Staff is Owner-only).
+          href: (ownerOnly ? session.role === "Owner" : session.role !== "Service") ? stat.href : null,
+        }))}
+      />
+    {/* The desktop Overview, exactly as it was — the phone gets
+        MobileOverview above instead. */}
+    <div className="hidden lg:block">
       <Topbar
         title="Overview"
         subtitle={now.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
@@ -371,5 +409,6 @@ export default async function DashboardOverview() {
         </div>
       </div>
     </div>
+    </>
   );
 }

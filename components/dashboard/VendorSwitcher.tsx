@@ -15,7 +15,11 @@ interface VendorSwitcherProps {
   // storefront link and logout button already living there. Same dropdown,
   // same switching logic either way — only the trigger and the panel's
   // anchoring change.
-  variant?: "sidebar" | "compact";
+  // "inline": no trigger or dropdown at all — the shop list rendered as
+  // full-width rows, for the mobile More sheet, where a popover anchored
+  // inside a scrolling sheet would be clipped and a list is what a phone
+  // user expects anyway.
+  variant?: "sidebar" | "compact" | "inline";
 }
 
 const ROLE_LABEL: Record<string, string> = {
@@ -97,6 +101,51 @@ export default function VendorSwitcher({ memberships, currentVendorId, variant =
       setSwitchingTo(null);
     }
   };
+
+  if (variant === "inline") {
+    return (
+      <div className="bk-nested flex flex-col">
+        {memberships.map((membership) => {
+          const isCurrent = membership.vendorId === currentVendorId;
+          return (
+            <button
+              key={membership.vendorId}
+              type="button"
+              aria-current={isCurrent ? "true" : undefined}
+              disabled={switchingTo !== null}
+              onClick={() => handleSwitch(membership.vendorId)}
+              className="bk-row flex items-center gap-3 min-h-[52px] px-3.5 text-left disabled:opacity-60"
+            >
+              <VendorTile name={membership.vendorName} logoUrl={membership.vendorLogoUrl} size="md" />
+              <span className="flex-1 min-w-0 leading-tight">
+                <span className="block text-[15px] font-medium truncate" style={{ color: "var(--tx)" }}>
+                  {membership.vendorName}
+                </span>
+                <span className="block text-xs truncate" style={{ color: "var(--tx3)" }}>
+                  {switchingTo === membership.vendorId ? "Switching…" : ROLE_LABEL[membership.role] ?? membership.role}
+                </span>
+              </span>
+              {isCurrent && <Check size={16} className="flex-shrink-0" style={{ color: "var(--ac)" }} />}
+            </button>
+          );
+        })}
+        <Link href="/onboarding" className="bk-row flex items-center gap-3 min-h-[52px] px-3.5">
+          <span
+            className="w-8 h-8 rounded-[var(--r)] flex items-center justify-center flex-shrink-0"
+            style={{ border: "1px dashed var(--bd)", color: "var(--tx3)" }}
+          >
+            <Plus size={15} />
+          </span>
+          <span className="text-[15px]" style={{ color: "var(--tx2)" }}>Add another shop</span>
+        </Link>
+        {error && (
+          <p className="text-xs px-3.5 py-2" style={{ color: "#B91C1C" }}>
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div ref={containerRef} className="relative">

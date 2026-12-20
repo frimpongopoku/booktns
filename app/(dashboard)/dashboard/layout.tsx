@@ -1,13 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getFeedbackInboxEmail } from "@/lib/feedback";
 import { apiServer, ApiError } from "@/lib/api-client.server";
-import { SITE_URL } from "@/lib/site";
+import { storefrontLink } from "@/lib/storefront-link";
 import type { StaffMembership } from "@/types";
 import Sidebar from "@/components/dashboard/Sidebar";
 import MobileNav from "@/components/dashboard/MobileNav";
-import MobileTopStrip from "@/components/dashboard/MobileTopStrip";
 import { Ban } from "lucide-react";
 import PlatformCredit from "@/components/shared/PlatformCredit";
 
@@ -28,6 +27,14 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { template: `%s · ${session.vendorName}`, default: session.vendorName },
   };
 }
+
+// Lets the phone shell paint under the notch and home indicator; MobileNav
+// and its sheets pad themselves back out with env(safe-area-inset-*), which
+// reads as 0 without this. Scoped to the dashboard so the storefront's own
+// layout is untouched. Merges with the root layout's themeColor.
+export const viewport: Viewport = {
+  viewportFit: "cover",
+};
 
 export default async function DashboardLayout({
   children,
@@ -63,16 +70,20 @@ export default async function DashboardLayout({
   }
   const { vendor, bookingBadgeCount, orderBadgeCount } = dashboardContext;
 
-  // A custom domain is only usable once verified — before that the platform
-  // URL is the one that actually resolves, so that's what we link to.
-  const onCustomDomain = Boolean(vendor.customDomain && vendor.customDomainVerified);
-  const storefrontUrl = onCustomDomain ? `https://${vendor.customDomain}` : `${SITE_URL}/${vendor.slug}`;
-  const storefrontLabel = onCustomDomain
-    ? vendor.customDomain!
-    : `${SITE_URL.replace(/^https?:\/\//, "")}/${vendor.slug}`;
+  const { url: storefrontUrl, label: storefrontLabel } = storefrontLink(vendor);
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: "var(--bg)" }}>
+    // h-dvh rather than h-screen: on a phone 100vh is the height with the
+    // browser's URL bar collapsed, which put the bottom of every page under
+    // it. On desktop the two are the same.
+    <div
+      className="bk-dash flex h-dvh overflow-hidden"
+      style={{
+        background: "var(--bg)",
+        paddingLeft: "env(safe-area-inset-left, 0px)",
+        paddingRight: "env(safe-area-inset-right, 0px)",
+      }}
+    >
       <Sidebar
         staffName={session.staffName}
         role={session.role}
@@ -90,20 +101,9 @@ export default async function DashboardLayout({
           the viewport on short pages (Overview with no data, an empty list)
           instead of riding up under the last card. */}
       <main
-        className="flex-1 overflow-y-auto pb-20 lg:pb-0 flex flex-col"
+        className="flex-1 overflow-y-auto overscroll-contain pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] pt-[env(safe-area-inset-top,0px)] lg:pb-0 lg:pt-0 flex flex-col"
         style={{ background: "var(--bg)" }}
       >
-        {/* The sidebar's storefront link AND logout are both desktop-only,
-            and the mobile bottom nav has no free slot for either, so mobile
-            gets this one strip rather than losing both entirely. */}
-        <MobileTopStrip
-          storefrontUrl={storefrontUrl}
-          storefrontLabel={storefrontLabel}
-          storefrontPublished={vendor.storefrontPublished}
-          memberships={memberships}
-          currentVendorId={session.vendorId}
-        />
-
         {/* The vendor's own view of a suspension. Shoppers see a neutral
             "unavailable" page; the reason is surfaced only here, to them. */}
         {vendor.suspended && (
@@ -137,7 +137,13 @@ export default async function DashboardLayout({
           <PlatformCredit />
         </footer>
       </main>
-      <MobileNav bookingBadgeCount={bookingBadgeCount} orderBadgeCount={orderBadgeCount} role={session.role} />
+      <MobileNav
+        bookingBadgeCount={bookingBadgeCount}
+        orderBadgeCount={orderBadgeCount}
+        role={session.role}
+        vendorName={session.vendorName}
+        storefrontUrl={storefrontUrl}
+      />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnParam } from "@/hooks/useOpenOnParam";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPrice } from "@/lib/data";
 import { apiBrowser, ApiError } from "@/lib/api-client";
@@ -215,6 +216,7 @@ export default function ProductsClient({ initialProducts, initialNextCursor, low
   const [archiving, setArchiving] = useState<Product | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [togglingFeaturedId, setTogglingFeaturedId] = useState<string | null>(null);
+  useOpenOnParam("new", () => { setEditingProduct(undefined); setShowModal(true); });
   const [search, setSearch] = useState("");
   const [searching, setSearching] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);

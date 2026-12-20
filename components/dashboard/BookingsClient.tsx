@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatPrice } from "@/lib/data";
 import { apiBrowser, ApiError } from "@/lib/api-client";
 import { buildGoogleCalendarUrl } from "@/lib/calendar";
@@ -26,7 +26,11 @@ import {
   UserPlus,
   CheckCheck,
   UserX,
+  MoreHorizontal,
+  Phone,
+  type LucideIcon,
 } from "lucide-react";
+import BottomSheet, { useSheet } from "@/components/dashboard/BottomSheet";
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
@@ -101,6 +105,17 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
   const [busy, setBusy] = useState(false);
   const [isExiting, setIsExiting] = useState(false);
   const close = () => { setIsExiting(true); setTimeout(onClose, 260); };
+  // Phone only: the secondary actions live in a sheet behind "⋯".
+  const actionSheet = useSheet<"actions">();
+  const panelAnchorRef = useRef<HTMLDivElement>(null);
+
+  // On a phone the picker a sheet action opens sits below the fold, so
+  // scroll it to the top. Phone only: the desktop drawer stays as it was.
+  useEffect(() => {
+    if (!activePanel || !window.matchMedia("(max-width: 1023.98px)").matches) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panelAnchorRef.current?.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+  }, [activePanel]);
 
   const isActive = ACTIVE_STATUSES.includes(booking.status);
   const isPastAppointment = new Date(booking.startTime) <= new Date();
@@ -157,11 +172,23 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
         onClick={close}
       />
       <div
-        className={`w-full max-w-sm flex flex-col overflow-hidden ${isExiting ? "anim-slide-out-right" : "anim-slide-right"}`}
+        className={`w-full max-w-sm max-sm:max-w-none flex flex-col overflow-hidden ${isExiting ? "anim-slide-out-right" : "anim-slide-right"}`}
         style={{ background: "var(--bg)", borderLeft: "1px solid var(--bd)", boxShadow: "var(--shadow-lg)" }}
       >
-        <div className="flex items-center justify-between px-5 py-4 flex-shrink-0" style={{ borderBottom: "1px solid var(--bd)" }}>
-          <div>
+        <div
+          className="flex items-center justify-between px-5 py-4 flex-shrink-0 max-lg:pl-2 max-lg:pt-[max(1rem,env(safe-area-inset-top))]"
+          style={{ borderBottom: "1px solid var(--bd)" }}
+        >
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Back to bookings"
+            className="lg:hidden bk-press w-11 h-11 -my-1 rounded-full flex items-center justify-center flex-shrink-0"
+            style={{ color: "var(--tx)" }}
+          >
+            <ChevronLeft size={22} />
+          </button>
+          <div className="max-lg:flex-1 max-lg:min-w-0">
             <p className="text-xs font-medium" style={{ color: "var(--tx3)" }}>Booking</p>
             <p className="font-display text-base font-medium" style={{ fontFamily: "var(--font-display)", color: "var(--tx)" }}>
               {booking.slug}
@@ -169,7 +196,7 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
           </div>
           <div className="flex items-center gap-2">
             {bookingStatusBadge(booking.status)}
-            <button onClick={close} className="p-1.5 rounded-full hover:bg-[var(--bg3)] transition-colors" style={{ color: "var(--tx3)" }}>
+            <button onClick={close} aria-label="Close" className="max-lg:hidden p-1.5 rounded-full hover:bg-[var(--bg3)] transition-colors" style={{ color: "var(--tx3)" }}>
               <X size={16} />
             </button>
           </div>
@@ -195,11 +222,32 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
                   href={`https://wa.me/${booking.customerPhone.replace("+", "")}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="ml-auto p-1.5 rounded-full hover:bg-[var(--bg3)]"
+                  className="max-lg:hidden ml-auto p-1.5 rounded-full hover:bg-[var(--bg3)]"
                   style={{ color: "var(--green)" }}
                   aria-label="Message on WhatsApp"
                 >
                   <MessageCircle size={16} />
+                </a>
+              </div>
+              {/* Phone only: calling or messaging is one thumb-sized tap. */}
+              <div className="lg:hidden grid grid-cols-2 gap-2 mt-3">
+                <a
+                  href={`tel:${booking.customerPhone}`}
+                  className="bk-press h-11 rounded-[14px] flex items-center justify-center gap-2 text-sm font-semibold"
+                  style={{ background: "var(--bg3)", color: "var(--tx)" }}
+                >
+                  <Phone size={16} />
+                  Call
+                </a>
+                <a
+                  href={whatsappLink(booking.customerPhone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bk-press h-11 rounded-[14px] flex items-center justify-center gap-2 text-sm font-semibold"
+                  style={{ background: "var(--green-bg)", color: "var(--green)" }}
+                >
+                  <MessageCircle size={16} />
+                  WhatsApp
                 </a>
               </div>
             </div>
@@ -270,6 +318,8 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
                 </a>
               </div>
             </div>
+
+            <div ref={panelAnchorRef} aria-hidden="true" />
 
             {/* Assign staff picker */}
             {activePanel === "assignStaff" && (
@@ -370,7 +420,41 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
             </p>
           </div>
         ) : (
-        <div className="flex-shrink-0 p-4 grid grid-cols-2 gap-2" style={{ borderTop: "1px solid var(--bd)" }}>
+        <>
+        {/* Phone: the one next step at the thumb, everything else behind ⋯. */}
+        <div
+          className="lg:hidden flex-shrink-0 px-4 pt-3 flex gap-2.5"
+          style={{ borderTop: "1px solid var(--bd)", paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}
+        >
+          <button
+            type="button"
+            onClick={() => actionSheet.show("actions")}
+            aria-label="More actions"
+            aria-haspopup="dialog"
+            className="bk-press w-[52px] h-[52px] flex-shrink-0 rounded-[16px] flex items-center justify-center"
+            style={{ border: "1px solid var(--bd)", background: "var(--bg2)", color: "var(--tx)" }}
+          >
+            <MoreHorizontal size={20} />
+          </button>
+          {booking.status === "pending" ? (
+            <Button className="flex-1 h-[52px] !rounded-[16px] !text-base !font-semibold" loading={busy} onClick={() => runAction({ status: "confirmed" })}>
+              {!busy && <CheckCircle size={18} />}
+              Confirm booking
+            </Button>
+          ) : isActive ? (
+            <Button className="flex-1 h-[52px] !rounded-[16px] !text-base !font-semibold" loading={busy} onClick={() => runAction({ status: "completed" })}>
+              {!busy && <CheckCheck size={18} />}
+              Mark complete
+            </Button>
+          ) : (
+            <Button variant="secondary" className="flex-1 h-[52px] !rounded-[16px] !text-base !font-semibold" onClick={() => setActivePanel("note")}>
+              <AlignLeft size={18} />
+              Add a note
+            </Button>
+          )}
+        </div>
+
+        <div className="max-lg:hidden flex-shrink-0 p-4 grid grid-cols-2 gap-2" style={{ borderTop: "1px solid var(--bd)" }}>
           {booking.status === "pending" && (
             <Button variant="primary" size="sm" className="col-span-2" loading={busy} onClick={() => runAction({ status: "confirmed" })}>
               <CheckCircle size={14} />
@@ -412,8 +496,40 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
             </Button>
           )}
         </div>
+        </>
         )}
       </div>
+
+      {actionSheet.open === "actions" && (
+        <BottomSheet label="Booking actions" closing={actionSheet.closing} onClose={actionSheet.close}>
+          <div className="bk-group">
+            {isActive && (
+              <>
+                <SheetAction icon={UserPlus} label="Assign staff" onClick={() => { actionSheet.dismiss(); setActivePanel("assignStaff"); }} />
+                <SheetAction icon={RotateCcw} label="Reschedule" onClick={() => { actionSheet.dismiss(); setActivePanel("reschedule"); }} />
+              </>
+            )}
+            <SheetAction icon={AlignLeft} label={booking.notes ? "Edit note" : "Add a note"} onClick={() => { actionSheet.dismiss(); setActivePanel("note"); }} />
+            <SheetAction
+              icon={Calendar}
+              label="Add to my calendar"
+              href={calendarUrl}
+              onClick={actionSheet.dismiss}
+            />
+            {isActive && booking.status !== "pending" && isPastAppointment && (
+              <SheetAction icon={UserX} label="Mark no-show" onClick={() => { actionSheet.dismiss(); setConfirmingNoShow(true); }} />
+            )}
+            {isActive && (
+              <SheetAction
+                icon={XCircle}
+                label={booking.status === "pending" ? "Decline booking" : "Cancel booking"}
+                danger
+                onClick={() => { actionSheet.dismiss(); setConfirmingCancel(true); }}
+              />
+            )}
+          </div>
+        </BottomSheet>
+      )}
 
       {confirmingCancel && (
         <ConfirmDialog
@@ -437,6 +553,131 @@ function BookingDrawer({ booking, staff, vendorSlug, vendorName, vendorLocation,
         />
       )}
     </div>
+  );
+}
+
+function SheetAction({
+  icon: Icon,
+  label,
+  onClick,
+  href,
+  danger = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  href?: string;
+  danger?: boolean;
+}) {
+  const className = "bk-row flex items-center gap-3 min-h-[54px] px-4 text-left text-[15px] font-medium";
+  const style = { color: danger ? "#B91C1C" : "var(--tx)" };
+  if (href) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" onClick={onClick} className={className} style={style}>
+        <Icon size={19} />
+        {label}
+      </a>
+    );
+  }
+  return (
+    <button type="button" onClick={onClick} className={className} style={style}>
+      <Icon size={19} />
+      {label}
+    </button>
+  );
+}
+
+const STATUS_CHIPS: { value: BookingStatus | "all"; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "rescheduled", label: "Rescheduled" },
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "no_show", label: "No-show" },
+];
+
+function whatsappLink(phone: string): string {
+  return `https://wa.me/${phone.replace("+", "")}`;
+}
+
+// A booking as a card, for the phone list. A pending request carries its
+// two next steps — message the customer, or confirm — right on the card.
+function MobileBookingCard({
+  booking,
+  urgent,
+  readOnly,
+  onOpen,
+  onConfirm,
+}: {
+  booking: Booking;
+  urgent: boolean;
+  readOnly: boolean;
+  onOpen: () => void;
+  onConfirm: () => Promise<Booking | null>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const items = booking.services.map((item) => item.name).join(" + ");
+  const staffLine = booking.assignedStaffName
+    ? `With ${booking.assignedStaffName}`
+    : booking.staffPreferenceName
+      ? `Asked for ${booking.staffPreferenceName}`
+      : "No staff assigned yet";
+  const date = new Date(booking.startTime);
+
+  return (
+    <article
+      className="rounded-[20px] p-3.5"
+      style={{ background: "var(--bg2)", border: `1px solid ${urgent ? "var(--amber)" : "var(--bds)"}` }}
+    >
+      <button type="button" onClick={onOpen} className="w-full flex gap-3 items-start text-left">
+        <span className="w-[54px] flex-shrink-0 rounded-[14px] py-1.5 text-center" style={{ background: "var(--bg3)" }}>
+          <span className="block text-[11px] font-semibold uppercase" style={{ color: "var(--tx3)" }}>
+            {date.toLocaleDateString("en-GH", { weekday: "short", timeZone: "UTC" })} {date.getUTCDate()}
+          </span>
+          <span className="block text-[13px] font-bold tabular-nums" style={{ color: "var(--tx)" }}>
+            {date.toLocaleTimeString("en-GH", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" }).replace(/\s?(am|pm)/i, "")}
+          </span>
+          <span className="block text-[10px] font-semibold uppercase" style={{ color: "var(--tx3)" }}>
+            {date.getUTCHours() < 12 ? "am" : "pm"}
+          </span>
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="flex items-center justify-between gap-2">
+            <span className="font-semibold truncate" style={{ color: "var(--tx)" }}>{booking.customerName}</span>
+            <span className="flex-shrink-0">{bookingStatusBadge(booking.status)}</span>
+          </span>
+          <span className="block text-[13px] truncate mt-0.5" style={{ color: "var(--tx2)" }}>{items}</span>
+          <span className="block text-xs mt-1" style={{ color: "var(--tx3)" }}>{staffLine}</span>
+        </span>
+      </button>
+      {booking.status === "pending" && !readOnly && (
+        <div className="grid grid-cols-2 gap-2 mt-3">
+          <a
+            href={whatsappLink(booking.customerPhone)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="bk-press h-11 rounded-[14px] flex items-center justify-center gap-1.5 text-sm font-semibold"
+            style={{ border: "1px solid var(--bd)", color: "var(--tx)" }}
+          >
+            <MessageCircle size={16} style={{ color: "var(--green)" }} />
+            WhatsApp
+          </a>
+          <Button
+            className="h-11 !rounded-[14px] !text-sm !font-semibold"
+            loading={confirming}
+            onClick={async () => {
+              setConfirming(true);
+              await onConfirm();
+              setConfirming(false);
+            }}
+          >
+            {!confirming && <CheckCircle size={16} />}
+            Confirm
+          </Button>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -537,13 +778,12 @@ export default function BookingsClient({ initialBookings, staff, vendorSlug, ven
   // side of the boundary in each pass, which is a hydration mismatch.
   const nowMs = new Date(now).getTime();
 
-  const filtered = bookingList.filter((b) => {
-    const matchesSearch =
+  const searchMatches = bookingList.filter(
+    (b) =>
       b.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      b.services.some((s) => s.name.toLowerCase().includes(search.toLowerCase()));
-    const matchesStatus = statusFilter === "all" || b.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+      b.services.some((s) => s.name.toLowerCase().includes(search.toLowerCase())),
+  );
+  const filtered = searchMatches.filter((b) => statusFilter === "all" || b.status === statusFilter);
 
   // Three groups, because they are three different jobs, not one list with a
   // status column. A pending request is work the vendor owes someone an
@@ -589,7 +829,29 @@ export default function BookingsClient({ initialBookings, staff, vendorSlug, ven
 
   return (
     <div>
-      <Topbar title="Bookings" subtitle={`${bookingList.length} total bookings`} />
+      <Topbar
+        title="Bookings"
+        subtitle={`${bookingList.length} total bookings`}
+        actions={
+          // Phone only: the List / Calendar switch sits beside the title.
+          // Desktop keeps its tab row below.
+          <div role="tablist" aria-label="View" className="lg:hidden flex p-[3px] rounded-[12px]" style={{ background: "var(--bg3)" }}>
+            {(["list", "calendar"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className="bk-press h-9 px-3.5 rounded-[9px] text-sm font-semibold capitalize"
+                style={tab === t ? { background: "var(--bg)", color: "var(--tx)", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" } : { color: "var(--tx3)" }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       {error && (
         <div className="px-3 py-2 mb-4 rounded-[var(--r)] text-sm" style={{ background: "rgba(185,28,28,0.08)", color: "#B91C1C" }}>
@@ -598,7 +860,7 @@ export default function BookingsClient({ initialBookings, staff, vendorSlug, ven
       )}
 
       {/* Tabs */}
-      <div className="flex gap-1 p-1 rounded-[var(--r)] mb-5 w-fit" style={{ background: "var(--bg2)" }}>
+      <div className="max-lg:hidden flex gap-1 p-1 rounded-[var(--r)] mb-5 w-fit" style={{ background: "var(--bg2)" }}>
         {(["list", "calendar"] as const).map((t) => (
           <button
             key={t}
@@ -620,7 +882,7 @@ export default function BookingsClient({ initialBookings, staff, vendorSlug, ven
           {/* Filters */}
           <div className="flex gap-3 mb-4 flex-wrap">
             <div
-              className="flex items-center gap-2 px-3 py-2 rounded-[var(--r)] flex-1 min-w-[200px]"
+              className="flex items-center gap-2 px-3 py-2 rounded-[var(--r)] flex-1 min-w-[200px] max-lg:min-h-[46px] max-lg:rounded-[14px] max-lg:px-3.5"
               style={{ background: "var(--bg2)", border: "1px solid var(--bds)" }}
             >
               <Search size={14} style={{ color: "var(--tx3)" }} />
@@ -636,7 +898,7 @@ export default function BookingsClient({ initialBookings, staff, vendorSlug, ven
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as BookingStatus | "all")}
-              className="px-3 py-2 rounded-[var(--r)] text-sm focus:outline-none"
+              className="max-lg:hidden px-3 py-2 rounded-[var(--r)] text-sm focus:outline-none"
               style={{ background: "var(--bg2)", color: "var(--tx)", border: "1px solid var(--bds)" }}
             >
               <option value="all">All statuses</option>
@@ -647,6 +909,38 @@ export default function BookingsClient({ initialBookings, staff, vendorSlug, ven
               <option value="cancelled">Cancelled</option>
               <option value="no_show">No-show</option>
             </select>
+          </div>
+
+          {/* Phone only: thumb-sized status chips with counts, in place of
+              the select above. */}
+          <div
+            className="lg:hidden bk-chips flex gap-2 overflow-x-auto -mx-4 px-4 sm:-mx-6 sm:px-6 -mt-1 mb-4"
+            role="tablist"
+            aria-label="Filter by status"
+          >
+            {STATUS_CHIPS.map((chip) => {
+              const on = statusFilter === chip.value;
+              const count = chip.value === "all" ? searchMatches.length : searchMatches.filter((b) => b.status === chip.value).length;
+              if (count === 0 && !on && chip.value !== "all") return null;
+              return (
+                <button
+                  key={chip.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => setStatusFilter(chip.value)}
+                  className="bk-press flex-shrink-0 h-[38px] px-3.5 rounded-full text-sm font-semibold flex items-center gap-1.5"
+                  style={
+                    on
+                      ? { background: "var(--tx)", color: "var(--bg)", border: "1px solid var(--tx)" }
+                      : { background: "var(--bg2)", color: "var(--tx)", border: "1px solid var(--bd)" }
+                  }
+                >
+                  {chip.label}
+                  <span className="text-xs opacity-75 tabular-nums">{count}</span>
+                </button>
+              );
+            })}
           </div>
 
           {groups.length === 0 ? (
@@ -679,8 +973,22 @@ export default function BookingsClient({ initialBookings, staff, vendorSlug, ven
                     </span>
                   </div>
 
+                  {/* Phone only: one card per booking. */}
+                  <div className="lg:hidden grid md:grid-cols-2 gap-2.5">
+                    {group.items.map((booking) => (
+                      <MobileBookingCard
+                        key={booking.id}
+                        booking={booking}
+                        urgent={Boolean(group.urgent)}
+                        readOnly={readOnly}
+                        onOpen={() => setSelectedBookingId(booking.id)}
+                        onConfirm={() => updateBooking(booking.id, { status: "confirmed" })}
+                      />
+                    ))}
+                  </div>
+
                   <div
-                    className="rounded-[var(--rl)] overflow-hidden"
+                    className="max-lg:hidden rounded-[var(--rl)] overflow-hidden"
                     style={{
                       // The one group that needs acting on gets a coloured
                       // edge, so it reads as urgent at a glance rather than

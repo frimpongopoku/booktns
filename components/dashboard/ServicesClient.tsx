@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnParam } from "@/hooks/useOpenOnParam";
 import { useState } from "react";
 import { formatPrice, formatDuration } from "@/lib/data";
 import { apiBrowser, ApiError } from "@/lib/api-client";
@@ -172,6 +173,7 @@ export default function ServicesClient({ initialServices }: ServicesClientProps)
   const [archiving, setArchiving] = useState<Service | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [togglingFeaturedId, setTogglingFeaturedId] = useState<string | null>(null);
+  useOpenOnParam("new", () => { setEditingService(undefined); setShowModal(true); });
 
   const wantActive = view === "active";
   const archivedCount = serviceList.filter((s) => !s.active).length;

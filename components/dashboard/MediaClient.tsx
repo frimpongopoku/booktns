@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnParam } from "@/hooks/useOpenOnParam";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Media } from "@/types";
 import { apiBrowser } from "@/lib/api-client";
@@ -31,6 +32,7 @@ export default function MediaClient({ initialMedia, initialNextCursor }: MediaCl
   const [viewing, setViewing] = useState<Media | null>(null);
   const [deleting, setDeleting] = useState<Media | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  useOpenOnParam("new", () => setShowUpload(true));
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   const fetchPage = useCallback(async (query: string, cursor: string | null) => {

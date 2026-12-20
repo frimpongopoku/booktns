@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { MessageSquarePlus, X } from "lucide-react";
 import Button from "@/components/ui/Button";
@@ -19,6 +19,9 @@ interface FeedbackButtonProps {
   knownSender?: boolean;
   variant?: "sidebar" | "link";
   className?: string;
+  // Replaces the built-in trigger entirely, for a home whose rows have
+  // their own look (the phone dashboard's More tab). Same dialog either way.
+  renderTrigger?: (open: () => void) => ReactNode;
 }
 
 // One feedback control, three homes: the dashboard sidebar, the storefront
@@ -28,7 +31,7 @@ interface FeedbackButtonProps {
 // A dialog rather than a mailto: link, because a mailto assumes a
 // configured desktop mail client, which most people on a phone in Ghana
 // simply don't have — the button would appear to do nothing.
-export default function FeedbackButton({ source, supportEmail, knownSender = false, variant = "link", className = "" }: FeedbackButtonProps) {
+export default function FeedbackButton({ source, supportEmail, knownSender = false, variant = "link", className = "", renderTrigger }: FeedbackButtonProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -94,8 +97,9 @@ export default function FeedbackButton({ source, supportEmail, knownSender = fal
     }
   };
 
-  const trigger =
-    variant === "sidebar" ? (
+  const trigger = renderTrigger ? (
+    renderTrigger(() => setOpen(true))
+  ) : variant === "sidebar" ? (
       <button
         type="button"
         onClick={() => setOpen(true)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnParam } from "@/hooks/useOpenOnParam";
 import { useState } from "react";
 import type { VendorVideo, Vendor } from "@/types";
 import { apiBrowser, ApiError } from "@/lib/api-client";
@@ -259,6 +260,7 @@ export default function VideosClient({ initialVideos, vendor, canEditSection }: 
   const [showModal, setShowModal] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<VendorVideo | null>(null);
+  useOpenOnParam("new", () => { setEditingVideo(undefined); setShowModal(true); });
 
   const handleSaved = (v: VendorVideo) => {
     setVideoList((prev) => {

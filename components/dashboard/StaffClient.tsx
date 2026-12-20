@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnParam } from "@/hooks/useOpenOnParam";
 import { useState } from "react";
 import { apiBrowser, ApiError } from "@/lib/api-client";
 import type { Staff, StaffRole } from "@/types";
@@ -195,6 +196,7 @@ export default function StaffClient({ initialStaff }: StaffClientProps) {
   const [deactivating, setDeactivating] = useState<Staff | null>(null);
   const [deleting, setDeleting] = useState<Staff | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  useOpenOnParam("new", () => { setEditingStaff(undefined); setShowModal(true); });
 
   const handleSaved = (s: Staff) => {
     setStaffList((prev) => {
